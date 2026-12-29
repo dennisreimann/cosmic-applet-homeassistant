@@ -58,5 +58,5 @@ async fn fetch_entity_unknown_entity_is_err() {
     let err = ha::fetch_entity(&client, &server.base_url(), "tok", "sensor.missing")
         .await
         .unwrap_err();
-    assert!(err.contains("404"), "Fehlermeldung: {err}");
+    assert!(err.to_string().contains("404"), "Fehlermeldung: {err}");
 }

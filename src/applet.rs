@@ -1,6 +1,6 @@
 use crate::config::{AppConfig, EntityConfig};
 use crate::fl;
-use crate::ha::{self, EntityState};
+use crate::ha::{self, EntityState, FetchError};
 use crate::refresh::RefreshFlow;
 use chrono::{DateTime, Local};
 use cosmic::app::{Core, Task};
@@ -130,7 +130,9 @@ async fn fetch_all(cfg: AppConfig) -> FetchOutcome {
         let client = client.clone();
         async move {
             let r = if !configured {
-                Err("Home Assistant URL and access token are not configured".to_string())
+                Err(FetchError::Global(
+                    "Home Assistant URL and access token are not configured".to_string(),
+                ))
             } else {
                 ha::fetch_entity(&client, &base_url, &token, &id).await
             };
@@ -139,14 +141,35 @@ async fn fetch_all(cfg: AppConfig) -> FetchOutcome {
     });
     let results = futures_util::future::join_all(futures).await;
     FetchOutcome {
-        errors: results
-            .iter()
-            .filter_map(|(id, r)| r.as_ref().err().map(|e| format!("{id}: {e}")))
-            .collect(),
+        errors: summarize_errors(&results),
         values: results
             .into_iter()
             .map(|(id, r)| (id, r.map_err(|_| ())))
             .collect(),
+    }
+}
+
+/// Fasst Fetch-Fehler für das Popup zusammen: globale Fehler (Verbindung,
+/// URL, Auth, Server) erscheinen genau EINMAL, statt pro Entity wiederholt
+/// zu werden. Entity-spezifische Fehler bleiben pro Entity sichtbar.
+pub fn summarize_errors(results: &[(String, Result<EntityState, FetchError>)]) -> Vec<String> {
+    let mut global: Option<String> = None;
+    let mut entity_errors = Vec::new();
+    for (id, result) in results {
+        if let Err(err) = result {
+            match err {
+                FetchError::Global(msg) => {
+                    if global.is_none() {
+                        global = Some(msg.clone());
+                    }
+                }
+                FetchError::Entity(msg) => entity_errors.push(format!("{id}: {msg}")),
+            }
+        }
+    }
+    match global {
+        Some(msg) => vec![msg],
+        None => entity_errors,
     }
 }
 
@@ -276,9 +299,13 @@ fn popup_element(state: &HomeAssistantApplet) -> Element<'_, Message> {
 
     col = col.push(container(divider::horizontal::default()).padding([space_xxs, 0]));
     if !state.errors.is_empty() {
+        let error_color: cosmic::iced::Color =
+            cosmic::theme::active().cosmic().destructive_color().into();
         col = col.push(
-            container(text::body(fl!("fetch-error", e = state.errors.join("; "))))
-                .padding([0, space_m]),
+            container(
+                text::body(fl!("fetch-error", e = state.errors.join("; "))).class(error_color),
+            )
+            .padding([0, space_m]),
         );
     }
 

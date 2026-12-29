@@ -11,6 +11,15 @@ then renamed to the new version and emptied).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
+### Fixed
+
+- Connection problems (unreachable instance, invalid URL, auth or server
+  errors) now show a single error message in the popup instead of one
+  per entity; the message is displayed in the theme's destructive
+  (red) color. Entity-specific errors (e.g. 404) remain per entity.
+
 ### Dependencies
 
 - `cargo update` works fully again: upstream renamed
@@ -23,6 +32,8 @@ then renamed to the new version and emptied).
 - Dependency refresh via full `cargo update` (git dependencies of the
   pinned libcosmic tree: cosmic-panel, cosmic-protocols,
   freedesktop-icons, …).
+- Direct dependency major bumps: reqwest 0.12 → 0.13 (TLS feature now
+  `rustls`), httpmock 0.7 → 0.9.
 
 ## [1.2.2] - 2026-11-14
 
@@ -75,6 +86,9 @@ then renamed to the new version and emptied).
   list of [Home Assistant](https://www.home-assistant.io/) entities
   directly in the panel.
 
-[Unreleased]: https://github.com/dennisreimann/cosmic-applet-homeassistant/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/dennisreimann/cosmic-applet-homeassistant/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/dennisreimann/cosmic-applet-homeassistant/compare/v1.2.2...v1.3.0
+[1.2.2]: https://github.com/dennisreimann/cosmic-applet-homeassistant/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/dennisreimann/cosmic-applet-homeassistant/compare/v1.2.0...v1.2.1
 [1.1.0]: https://github.com/dennisreimann/cosmic-applet-homeassistant/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/dennisreimann/cosmic-applet-homeassistant/releases/tag/v1.0.0

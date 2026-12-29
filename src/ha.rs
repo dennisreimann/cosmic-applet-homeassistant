@@ -14,6 +14,28 @@ pub struct EntityState {
     pub friendly_name: Option<String>,
 }
 
+/// Fehler beim Fetch einer Entity.
+///
+/// `Global` betrifft die gesamte Instanz (URL, Verbindung, Auth,
+/// Serverfehler) und wird im Popup nur EINMAL angezeigt, weil er für alle
+/// Entities identisch ist. `Entity` betrifft nur eine einzelne Entity
+/// (z. B. 404 oder ungültige Antwort) und bleibt pro Entity sichtbar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FetchError {
+    Global(String),
+    Entity(String),
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Global(msg) | Self::Entity(msg) => f.write_str(msg),
+        }
+    }
+}
+
+impl std::error::Error for FetchError {}
+
 const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Parst die Antwort von `GET /api/states/<entity_id>`.
@@ -44,28 +66,36 @@ pub async fn fetch_entity(
     base_url: &str,
     token: &str,
     entity_id: &str,
-) -> Result<EntityState, String> {
-    let mut url =
-        Url::parse(base_url).map_err(|error| format!("Ungültige Instanz-URL: {error}"))?;
+) -> Result<EntityState, FetchError> {
+    let mut url = Url::parse(base_url)
+        .map_err(|error| FetchError::Global(format!("Ungültige Instanz-URL: {error}")))?;
     url.path_segments_mut()
-        .map_err(|_| "Instanz-URL kann keine Pfad-Basis sein".to_string())?
+        .map_err(|_| FetchError::Global("Instanz-URL kann keine Pfad-Basis sein".to_string()))?
         .extend(["api", "states", entity_id]);
     let resp = client
-        .get(url.clone())
+        .get(url)
         .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
         .header(reqwest::header::ACCEPT, "application/json")
         .timeout(TIMEOUT)
         .send()
         .await
-        .map_err(|e| format!("{url}: {e}"))?;
+        .map_err(|e| {
+            FetchError::Global(format!("Verbindung fehlgeschlagen: {}", e.without_url()))
+        })?;
 
     let status = resp.status();
-    let body = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("{url}: Body lesen: {e}"))?;
+    let body = resp.bytes().await.map_err(|e| {
+        FetchError::Global(format!("Verbindung fehlgeschlagen: {}", e.without_url()))
+    })?;
     if !status.is_success() {
-        return Err(format!("{url}: Status {}", status.as_u16()));
+        let code = status.as_u16();
+        return Err(match code {
+            401 | 403 => {
+                FetchError::Global(format!("Authentifizierung fehlgeschlagen (Status {code})"))
+            }
+            500..=599 => FetchError::Global(format!("Serverfehler (Status {code})")),
+            _ => FetchError::Entity(format!("Status {code}")),
+        });
     }
-    parse_state_response(&body).map_err(|e| format!("{url}: {e}"))
+    parse_state_response(&body).map_err(FetchError::Entity)
 }
